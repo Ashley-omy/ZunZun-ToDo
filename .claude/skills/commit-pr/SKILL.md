@@ -24,7 +24,7 @@ cd frontend && npm run typecheck && npm run lint    # if frontend changed
 ```
 
 **Never merge to main on red.** On a feature branch, a work-in-progress commit at the end of a
-work block is fine (prefix it with `wip(scope):`) so the work is backed up — but it must be
+work session is fine (prefix it with `wip(scope):`) so the work is backed up — but it must be
 green before the PR is merged.
 
 ### 2. Secret scan
@@ -33,7 +33,7 @@ Review `git diff` and confirm none of the following are present:
 
 - Passwords, API keys, tokens
 - Real `.env` or `.env.local` files
-- AWS access keys
+- Cloud keys and tokens (Google Cloud, Cloudflare R2, Neon, Vercel), the origin secret
 - Production database credentials
 
 Once committed, secrets live in history forever — **check before pushing.**
@@ -119,12 +119,12 @@ git push origin m4-core
 
 | Tag | Meaning |
 |---|---|
-| `m1-setup` | Backend and frontend run locally and talk to each other (Day 1) |
-| `m2-auth` | Password and Google sign-in work end to end (Day 3) |
-| `m3-calendar` | Projects, tasks, and calendar records work (Day 7) |
-| `m4-core` | Progress charts complete — core loop done, most important (Day 8) |
-| `m5-social` | Profiles, follow, feed, reactions, comments (Day 11) |
-| `v1.0.0` | Production release on Vercel and AWS (Day 14) |
+| `m1-setup` | Backend and frontend run locally and talk to each other (T1) |
+| `m2-auth` | Password and Google sign-in work end to end (T2–T3) |
+| `m3-calendar` | Projects, tasks, and calendar records work (T4–T7) |
+| `m4-core` | Progress charts complete — core loop done, most important (T8) |
+| `m5-social` | Profiles, follow, feed, reactions, comments (T9–T11) |
+| `v1.0.0` | Production release on Vercel, Cloud Run, Neon, and R2 (T12–T14) |
 
 ## Checklist
 

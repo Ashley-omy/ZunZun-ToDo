@@ -76,6 +76,7 @@ Design mockups of the screens being built. The app is still in development, so t
 
 ## Future Plan
 
+- **Users in Japan** — a Japanese interface and faster responses for Asia. The app already works from Japan today.
 - **Mobile app** — a native Android client in Kotlin, built on the same API.
 
 ---
@@ -89,7 +90,7 @@ Design mockups of the screens being built. The app is still in development, so t
 | Frontend | Next.js (App Router), TypeScript, Tailwind CSS, TanStack Query, Recharts |
 | Security | Google sign-in (OAuth 2.0 / OpenID Connect), JWT access tokens, rotating refresh tokens in HttpOnly cookies |
 | Testing | JUnit Jupiter, Mockito, Testcontainers (real PostgreSQL) |
-| Infrastructure | Docker, GitHub Actions, Vercel, AWS (ECS Fargate, RDS, S3) — hosted in the EU (Paris) |
+| Infrastructure | Docker, GitHub Actions, Vercel, Google Cloud Run, Neon (serverless PostgreSQL), Cloudflare R2 — free tiers, data in the EU |
 
 ---
 
@@ -97,15 +98,14 @@ Design mockups of the screens being built. The app is still in development, so t
 
 ```mermaid
 flowchart LR
-    U["Browser"] --> V["Next.js on Vercel"]
-    U --> A["Spring Boot API on AWS ECS"]
-    V --> A
-    A --> D[("PostgreSQL")]
-    A --> S[("S3 · profile images")]
+    U["Browser"] --> V["Next.js on Vercel<br/>pages + API proxy"]
+    V -->|"/api/*"| A["Spring Boot API<br/>Google Cloud Run"]
+    A --> D[("PostgreSQL<br/>Neon")]
+    A --> S[("Profile images<br/>Cloudflare R2")]
     A <--> G["Google sign-in"]
 ```
 
-The frontend and backend communicate only through a versioned REST API (`/api/v1`), so the future mobile app can reuse the same backend. See the [Design Specification](docs/design-specification.md) for the data model, API, and UI design.
+The browser talks to a single origin: Vercel serves the pages and forwards `/api/*` to the Spring Boot API, so sign-in cookies stay first-party without CORS or a custom domain. Everything runs on free tiers; the API scales to zero when idle, so the first request after a quiet period takes a few seconds while it wakes up. The frontend and backend communicate only through a versioned REST API (`/api/v1`), so the future mobile app can reuse the same backend. See the [Design Specification](docs/design-specification.md) for the data model, API, and UI design.
 
 ---
 
@@ -124,7 +124,7 @@ cd backend && cp .env.example .env && ./mvnw spring-boot:run
 cd frontend && cp .env.local.example .env.local && npm install && npm run dev
 ```
 
-Google sign-in needs a Google OAuth client ID and secret in `backend/.env`; email and password sign-in works without them.
+The frontend proxies `/api/*` to the backend (`API_ORIGIN` in `frontend/.env.local`), so open http://localhost:3000 — the browser never calls port 8080 directly. Use the same `ORIGIN_SECRET` value in both `.env` files. Google sign-in needs a Google OAuth client ID and secret in `backend/.env`; email and password sign-in works without them.
 
 **Tests:**
 
@@ -139,9 +139,9 @@ cd backend && ./mvnw test    # unit + integration tests against real PostgreSQL
 | Document | Contents |
 |---|---|
 | [Design Specification](docs/design-specification.md) | Requirements, architecture, database schema, API, UI/UX |
-| [Implementation Plan](docs/implementation-plan.md) | Day-by-day plan for version 1.0 |
-| [AWS Deployment Plan](docs/aws-deploy-plan.md) | Deploying the backend to AWS in the EU |
-| [Development Log](docs/dev-log.md) | Short notes after each work block |
+| [Implementation Plan](docs/implementation-plan.md) | Milestones and tasks for version 1.0 |
+| [Deployment Plan](docs/deploy-plan.md) | Free deployment on Vercel, Cloud Run, Neon, and Cloudflare R2 |
+| [Development Log](docs/dev-log.md) | Short notes after each work session |
 | [Architecture Decisions](docs/adr/) | Key design choices and their reasoning |
 
 ---

@@ -90,7 +90,12 @@ Progress records are the single source of truth for completion.
 @Test void googleSignInIsRefusedForAnEmailWithAPasswordAccount() { }
 @Test void loginIsRateLimitedPerIp() { }
 @Test void protectedEndpointsReturn401WithoutAToken() { }
+@Test void requestsWithoutTheOriginSecretAreRejected() { }
+@Test void healthEndpointIsReachableWithoutTheOriginSecret() { }
+@Test void googleSignInKeepsNoServerSession() { }            // works across a restart
 ```
+
+Integration tests send the test origin secret by default through a shared request helper; only the rejection test omits it.
 
 ### 5. Uploads and Account Deletion
 
@@ -98,6 +103,17 @@ Progress records are the single source of truth for completion.
 @Test void avatarUploadRejectsNonImagesEvenWithAnImageExtension() { }
 @Test void avatarUploadRejectsFilesOver2Mb() { }
 @Test void deletingTheAccountRemovesAllDataAndTheProfileImage() { }
+```
+
+### 6. International Input
+
+The app is used outside Europe later, so prove nothing assumes Europe or ASCII:
+
+```java
+@Test void hashtagsAreNormalizedWithNfkcAndLowercase() { }      // "#Ｊａｖａ" -> "java"
+@Test void japaneseHashtagsAreAccepted() { }                    // "#勉強"
+@Test void invalidTimeZoneIsRejectedOnRegistration() { }
+@Test void todayIsComputedInTheUsersTimeZone() { }             // e.g. Asia/Tokyo is a day ahead of Europe at 20:00 UTC
 ```
 
 ---

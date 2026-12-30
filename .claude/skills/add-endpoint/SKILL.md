@@ -39,6 +39,9 @@ com.zunzuntodo.{feature}/
 - Base path `/api/v1`; plural resource names; `PATCH` for partial updates
 - Pagination `?page=&size=` (the feed uses a cursor)
 - Authenticated by default; public endpoints are allow-listed explicitly in `SecurityConfig`
+- Never add CORS configuration — the browser reaches the API through the same-origin proxy, and the origin-secret
+  filter runs before everything else
+- The API is stateless: no `HttpSession`, no local files
 - The current user comes from the JWT: `@AuthenticationPrincipal Jwt jwt` → `Long.valueOf(jwt.getSubject())`
 
 | Situation | Status |

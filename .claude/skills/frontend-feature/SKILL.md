@@ -121,7 +121,7 @@ Build the month grid yourself with `date-fns` (`startOfMonth`, `startOfWeek(…,
 - Day cells are buttons with full date labels for screen readers ("Thursday 9 October 2026, 2 records")
 - Day panel (beside the grid on desktop, bottom sheet on mobile): records grouped by project, total time, edit/delete per record, and **Add record**:
   Project → Task → "Completed" / "Worked on" (segmented control) → time (hours + minutes, optional) → note (optional, 280 chars)
-- Fetch one month per request: `GET /logs?from=<first day of grid>&to=<last day of grid>`; derive dots from the result
+- Fetch one month per request: `GET /api/v1/logs?from=<first day of grid>&to=<last day of grid>`; derive dots from the result
 
 ## Progress Charts (`/progress`)
 
@@ -169,17 +169,29 @@ frontend/src/
 │   ├── calendar/        # MonthGrid, DayPanel, RecordForm
 │   ├── charts/          # ProgressBarChart, ProgressLineChart
 │   └── social/          # AchievementCard, ReactionBar, CommentThread
-├── lib/api/             # typed API clients, one per domain
+├── lib/api/             # typed API clients, one per domain (browser: relative paths)
+│   └── server.ts        # server-only client for Server Components (API_ORIGIN + origin secret)
 ├── hooks/               # TanStack Query hooks
-└── types/               # types mirroring backend DTOs
+├── types/               # types mirroring backend DTOs
+└── proxy.ts             # Next.js middleware: route guard + API proxy (middleware.ts in older Next.js)
 ```
 
 ### Data and Auth
 
 - Server state in TanStack Query, UI state in `useState`; never mix them
 - Components never call `fetch` directly — always through `lib/api/`
+- **The browser calls the API only with relative paths** (`/api/v1/...`). The middleware proxies `/api/*`, `/oauth2/*`,
+  and `/login/oauth2/*` to `API_ORIGIN` and adds the `X-Origin-Secret` header. `API_ORIGIN` and `ORIGIN_SECRET` are
+  server-only environment variables — never `NEXT_PUBLIC_`, never imported into client components. No CORS anywhere
+- Server Components (e.g. the public profile) use `lib/api/server.ts`, marked `import "server-only"`, which calls
+  `API_ORIGIN` directly with the secret header
 - The API client keeps the **access token in memory**, sends it as `Authorization: Bearer`, and on `401` calls
-  `POST /auth/refresh` (with `credentials: "include"`) once, then retries. Never store tokens in `localStorage`
+  `POST /api/v1/auth/refresh` once (same origin, so the HttpOnly cookie is sent automatically), then retries.
+  Never store tokens in `localStorage`
+- **Cold starts:** the API sleeps when idle. If a request takes longer than 3 seconds, show a calm notice —
+  "Waking up the server — this can take a few seconds" — over the skeleton instead of an error. Retry once on a
+  gateway timeout before showing an error
+- "Continue with Google" is a plain link to `/oauth2/authorization/google` (a full-page navigation, not `fetch`)
 - Mutations use optimistic updates (`onMutate`, roll back in `onError`, invalidate in `onSettled`)
 - After a record is added or removed, invalidate the month's logs, the project's tasks, and the stats queries
 
@@ -205,6 +217,7 @@ frontend/src/
 - [ ] Charts: bar for all projects, line for one project; correct units; total shown
 - [ ] Loading, error, and empty states exist
 - [ ] Microcopy is encouraging; dates formatted `d MMM yyyy`; weeks start Monday
-- [ ] `'use client'` only where needed; API calls via `lib/api/`; no tokens in `localStorage`
+- [ ] `'use client'` only where needed; API calls via `lib/api/` with relative paths; no tokens in `localStorage`
+- [ ] Slow first requests show the "waking up" notice
 - [ ] Works at 360 px wide
 - [ ] `npm run typecheck && npm run lint` passes

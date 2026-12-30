@@ -15,6 +15,7 @@
 | Version | Date | Author | Description |
 |---|---|---|---|
 | 1.0 | 2026-10-09 | Asuna Omizo | Initial version: projects and tasks, calendar-based progress logging, progress charts, profiles with hashtags, and social achievements |
+| 1.1 | 2026-12-30 | Asuna Omizo | Hosting moved to free tiers: Cloud Run, Neon, Cloudflare R2, and Vercel; the API is reached through a same-origin proxy on Vercel instead of a custom domain (ADR 0002). Prepared for future users in Japan: browser time zone, Unicode hashtags |
 
 ---
 
@@ -66,7 +67,7 @@ Users define large goals as **Projects** and break them into **Tasks**. Each day
 
 ### 1.5 Target Users
 
-The first release targets English-speaking users in Europe. All infrastructure is hosted in the EU (§5.4).
+The first release targets English-speaking users in Europe, and all data is stored in the EU (§5.4). The app is reachable worldwide; users in Japan are the next planned audience (§9.2), so v1.0 already avoids Europe-only assumptions (§5.5, decision 13).
 
 | Persona | Description | Primary need |
 |---|---|---|
@@ -111,7 +112,7 @@ If an email address is already registered with a password, Google sign-in for th
 |---|---|---|
 | FR-PROF-1 | Users can edit display name, handle, and bio | M |
 | FR-PROF-2 | Users can upload a profile image (JPEG, PNG, or WebP, at most 2 MB) and remove it | M |
-| FR-PROF-3 | Users can tag their profile with up to 10 interest hashtags (e.g. `#languages`, `#marathon`) | M |
+| FR-PROF-3 | Users can tag their profile with up to 10 interest hashtags in any language (e.g. `#languages`, `#marathon`, `#勉強`) | M |
 | FR-PROF-4 | Each user has a public profile page showing avatar, name, handle, bio, hashtags, follower and following counts, public active projects, and achievements | M |
 | FR-PROF-5 | Users can search for people by handle, display name, or hashtag | M |
 
@@ -178,19 +179,20 @@ If an email address is already registered with a password, Google sign-in for th
 | NFR-1 | Security | OWASP Top 10 mitigations; Spring Security on every endpoint; deny by default |
 | NFR-2 | Security | Passwords hashed with bcrypt (cost 12); minimum length 10 characters |
 | NFR-3 | Security | JWT access tokens expire after 15 minutes. Refresh tokens are opaque, stored hashed, rotated on every use, and revoked as a family when reuse is detected |
-| NFR-4 | Security | The refresh token is sent only as an `HttpOnly`, `Secure`, `SameSite=Lax` cookie; cookie-based endpoints verify the `Origin` header against an allowlist |
+| NFR-4 | Security | The refresh token is sent only as a host-only `HttpOnly`, `Secure`, `SameSite=Lax` cookie; cookie-based endpoints verify the `Origin` header against an allowlist |
 | NFR-5 | Security | Sign-in and registration are rate-limited per IP address (10 requests per minute) |
 | NFR-6 | Security | Uploaded images are validated by content (magic bytes), not by file name or declared type, and stored under random keys |
-| NFR-7 | Security | Secrets live in AWS Secrets Manager in production and in an untracked `.env` file locally; nothing secret is committed |
-| NFR-8 | Privacy | All data is stored in the EU. Account deletion removes the user's data and profile image. Only one strictly necessary cookie is used (the refresh token), so no consent banner is required |
+| NFR-7 | Security | Secrets live in Google Secret Manager (backend) and Vercel environment variables (frontend) in production, and in untracked `.env` files locally; nothing secret is committed |
+| NFR-8 | Privacy | All data is stored and processed in the EU (§5.4). Account deletion removes the user's data and profile image. Only strictly necessary cookies are used (the refresh token, and a short-lived cookie during Google sign-in), so no consent banner is required |
 | NFR-9 | Authorization | Every read or write of another user's data passes an ownership or visibility check, covered by integration tests |
-| NFR-10 | Performance | p95 API latency under 300 ms at expected load; charts and calendar months load in a single request each |
+| NFR-10 | Performance | p95 API latency under 300 ms for a running instance in Europe; charts and calendar months load in a single request each. The first request after an idle period may take up to about 15 seconds while the API starts (§5.5, decision 9) |
 | NFR-11 | Usability | Responsive from 360 px wide; keyboard-operable; WCAG 2.1 AA contrast; information is never conveyed by color alone |
-| NFR-12 | Locale | English only. Dates shown as `9 Oct 2026`, 24-hour time, weeks start on Monday |
+| NFR-12 | Locale | English only. Dates shown as `9 Oct 2026`, 24-hour time, weeks start on Monday. The user's time zone comes from the browser at sign-up and can be changed in Settings |
 | NFR-13 | Maintainability | Layered, package-by-feature backend; service-layer logic covered by unit tests; integration tests run against real PostgreSQL (Testcontainers) |
-| NFR-14 | Operability | Structured logs to CloudWatch; `/actuator/health` used by the load balancer |
+| NFR-14 | Operability | Structured logs to Cloud Logging; `/api/actuator/health` used by Cloud Run start-up checks and the web app's status check |
 | NFR-15 | Compatibility | Latest two versions of Chrome, Firefox, Safari, and Edge |
 | NFR-16 | API | Versioned under `/api/v1` so a future mobile client can rely on a stable contract |
+| NFR-17 | Cost | Runs within the free tiers of the hosting services (€0 per month). The API is capped at one instance and a billing budget alert is set |
 
 ---
 
@@ -233,33 +235,33 @@ If an email address is already registered with a password, Google sign-in for th
 
 ```mermaid
 flowchart LR
-    B["Browser"]
+    B["Browser<br/>(Europe, Japan, …)"]
 
-    subgraph Vercel["Vercel (Paris, cdg1)"]
-        N["Next.js app<br/>SSR pages + static assets"]
+    subgraph Vercel["Vercel — zunzuntodo.vercel.app"]
+        N["Next.js app<br/>pages, static assets<br/>(served from the nearest edge)"]
+        P["Proxy (Next.js middleware)<br/>/api/* · /oauth2/* · /login/oauth2/*"]
     end
 
-    subgraph AWS["AWS eu-west-3 (Paris)"]
-        ALB["Application Load Balancer<br/>HTTPS"]
-        API["Spring Boot API<br/>ECS Fargate"]
-        DB[("PostgreSQL<br/>RDS")]
-        S3[("S3<br/>profile images")]
-        SM["Secrets Manager"]
+    subgraph GCP["Google Cloud — europe-west1 (Belgium)"]
+        API["Spring Boot API<br/>Cloud Run<br/>scale to zero, max 1 instance"]
+        SM["Secret Manager"]
     end
 
+    DB[("PostgreSQL<br/>Neon — Frankfurt")]
+    R2[("Profile images<br/>Cloudflare R2 — EU")]
     G["Google<br/>OAuth 2.0"]
 
-    B -->|HTTPS| N
-    B -->|"HTTPS /api/v1"| ALB
-    N -->|"server-side fetch<br/>(public profiles)"| ALB
-    ALB --> API
+    B -->|HTTPS, same origin| N
+    B -->|"HTTPS /api/v1, same origin"| P
+    P -->|"+ origin secret header"| API
+    N -->|"server-side fetch (public profiles)"| API
     API --> DB
-    API --> S3
+    API --> R2
     API -.reads.-> SM
     API <-->|OIDC| G
 ```
 
-The frontend (`zunzuntodo.app`) and the API (`api.zunzuntodo.app`) share one registrable domain, so the refresh-token cookie is same-site (§5.5, decision 5). The browser calls the API directly; public profile pages are rendered on the server by Next.js for search engines and link previews.
+The browser only ever talks to one origin, `zunzuntodo.vercel.app`. Pages come from Vercel's edge network; requests to `/api/*` and the Google sign-in paths are forwarded by the proxy to the Spring Boot API on Cloud Run. Because the API is reached through the same origin as the pages, the refresh-token cookie is first-party, no CORS configuration is needed, and no custom domain has to be bought (§5.5, decision 5; ADR 0002). Public profile pages are rendered on the server by Next.js for search engines and link previews.
 
 ### 5.2 Technology Stack
 
@@ -270,12 +272,12 @@ The frontend (`zunzuntodo.app`) and the API (`api.zunzuntodo.app`) share one reg
 | Build | Maven (with Maven Wrapper `./mvnw`) | |
 | Database | PostgreSQL 17, Flyway migrations | |
 | Mapping / docs | MapStruct, springdoc-openapi | |
-| Storage | AWS SDK v2 (S3) | Local file storage in development |
-| Rate limiting | Bucket4j (in memory) | Sufficient for a single API instance |
+| Storage | AWS SDK v2 (S3 API) against Cloudflare R2 | R2 is S3-compatible; local file storage in development |
+| Rate limiting | Bucket4j (in memory) | Correct because the API runs as at most one instance |
 | Frontend | Next.js (App Router), TypeScript, Tailwind CSS, TanStack Query, Recharts, date-fns | |
 | Testing | JUnit Jupiter, Mockito, Testcontainers 2 (PostgreSQL), Spring Security Test | Versions managed by Spring Boot |
-| CI/CD | GitHub Actions | Backend deploys to ECS; frontend deploys through Vercel |
-| Hosting | Vercel (frontend), AWS eu-west-3 (backend) | |
+| CI/CD | GitHub Actions | Backend deploys to Cloud Run (Workload Identity Federation); frontend deploys through Vercel |
+| Hosting | Vercel Hobby (frontend and proxy), Google Cloud Run (API), Neon (database), Cloudflare R2 (images) | All within free tiers; see ADR 0002 |
 
 ### 5.3 Backend Structure
 
@@ -283,7 +285,7 @@ Package-by-feature; each feature package holds its own controller, service, repo
 
 ```
 com.zunzuntodo
-├── config/        # Security, CORS, OpenAPI, storage configuration
+├── config/        # Security, origin-secret filter, OpenAPI, storage configuration
 ├── common/        # Error handling (RFC 7807), pagination, utilities
 ├── auth/          # Registration, sign-in, JWT, refresh tokens, Google OAuth handlers
 ├── user/          # Profile, avatar, hashtags, search
@@ -296,12 +298,16 @@ com.zunzuntodo
 
 Controllers return DTOs only; entities never leave the service layer.
 
-### 5.4 Hosting in the EU
+### 5.4 Hosting and Data Location
 
-| Component | Location |
-|---|---|
-| API, database, images | AWS **eu-west-3 (Paris)** |
-| Frontend | Vercel, function region **cdg1 (Paris)** |
+| Component | Service | Location |
+|---|---|---|
+| API | Google Cloud Run | **europe-west1 (Belgium)** — a Tier 1 (lower-price) region |
+| Database | Neon (serverless PostgreSQL) | **AWS eu-central-1 (Frankfurt)** |
+| Profile images | Cloudflare R2 | Bucket with the **EU jurisdiction** (stored and processed in the EU) |
+| Frontend and proxy | Vercel | Static assets from the global edge; server functions in **cdg1 (Paris)** |
+
+All personal data is stored and processed in the EU. Visitors from outside Europe (e.g. Japan) are served pages from a nearby edge location; only API calls travel to Europe.
 
 ### 5.5 Key Design Decisions
 
@@ -309,10 +315,15 @@ Controllers return DTOs only; entities never leave the service layer.
 2. **Task completion is a record.** Marking a task done (on the calendar or the project page) creates or updates its completion record; undoing it removes the flag. A partial unique index enforces at most one completion per task. This keeps the task's status, the calendar, and the charts consistent.
 3. **Charts are computed with SQL `GROUP BY log_date`.** At the expected scale a precomputed summary table is unnecessary; an index on `(user_id, log_date)` keeps queries fast. The API fills days without records with zero.
 4. **Achievements are derived, not stored.** An achievement is a project that is `PUBLIC` and `COMPLETED`. The feed is a query over followed users' projects ordered by `completed_at`; no event table is needed. Making a project private or reopening it hides the achievement automatically.
-5. **Refresh token in a same-site cookie, access token in memory.** The access token is held in JavaScript memory and sent as a bearer token; the refresh token is an `HttpOnly` cookie. Because the frontend and API share `zunzuntodo.app`, the cookie is same-site and not affected by third-party cookie blocking. Vercel preview URLs (`*.vercel.app`) are cross-site, so sign-in persistence is not supported on previews.
+5. **One origin through a Vercel proxy instead of a custom domain.** Next.js middleware running on Vercel rewrites `/api/*`, `/oauth2/*`, and `/login/oauth2/*` to Cloud Run, so the browser sees a single origin. The access token is held in JavaScript memory and sent as a bearer token; the refresh token is a host-only `HttpOnly` cookie set on that origin, so it is first-party and unaffected by third-party cookie blocking. This removes the need for CORS and for buying a domain, and sign-in also persists on Vercel preview deployments (password sign-in only; Google only redirects to the registered production URL). A custom domain can be added later without changing the design.
 6. **No automatic account linking.** Password accounts are not email-verified in v1.0, so linking a Google sign-in to an existing account by email could let someone pre-register a victim's address. Google sign-in for an address that already has a password account is refused.
-7. **Image storage behind an interface.** `ImageStorage` has a local file implementation for development and an S3 implementation for production. Profile responses include a time-limited presigned URL for the image.
+7. **Image storage behind an interface.** `ImageStorage` has a local file implementation for development and an S3-API implementation for production, pointed at a private Cloudflare R2 bucket. Profile responses include a time-limited presigned URL for the image.
 8. **Dates, not timestamps, for records.** `log_date` is a `DATE` chosen by the user, so no time-zone conversion is applied to it. The user's time zone is used only to decide what "today" is when rejecting future dates and when opening the calendar.
+9. **Scale to zero, accepting cold starts.** Cloud Run stops the API when there is no traffic, which keeps hosting free. The first request after an idle period waits for Spring Boot to start; startup CPU boost is enabled to shorten this, and the frontend shows a friendly "waking up" state when a request takes longer than 3 seconds. Neon also suspends the database after 5 idle minutes and resumes in well under a second.
+10. **At most one API instance.** `max-instances = 1` caps the bill and keeps in-memory state correct: the Bucket4j rate limits. Concurrency per instance is high enough for the expected traffic.
+11. **Only Vercel may call the API.** Cloud Run is publicly reachable, so the proxy adds a secret header (`X-Origin-Secret`) to every forwarded request and the API rejects requests without it (except `/api/actuator/health`). This also makes the client IP from `X-Forwarded-For`, which Vercel sets, trustworthy for rate limiting. The secret is rotated by updating both sides.
+12. **Stateless Google sign-in.** Because instances stop and restart, the OAuth authorization request is kept in a short-lived encrypted `HttpOnly` cookie instead of a server session, and the redirect URI is fixed by configuration (`APP_PUBLIC_URL`) rather than derived from proxy headers.
+13. **No Europe-only assumptions.** The time zone is taken from the browser at sign-up (any IANA zone, validated) rather than defaulting to Paris; hashtags accept letters and digits from any script; the chosen font covers Japanese; all hosting locations are configuration, so a later region in Asia needs no code changes.
 
 ### 5.6 Google Sign-in Flow
 
@@ -320,18 +331,20 @@ Controllers return DTOs only; entities never leave the service layer.
 sequenceDiagram
     autonumber
     actor U as User
-    participant FE as Next.js
+    participant FE as Vercel (pages + proxy)
     participant API as Spring Boot API
     participant G as Google
 
     U->>FE: Click "Continue with Google"
-    FE->>API: GET /oauth2/authorization/google
-    API->>G: Redirect to Google consent
-    G-->>API: GET /login/oauth2/code/google?code=…
+    FE->>API: GET /oauth2/authorization/google (proxied)
+    API-->>U: Set auth-request cookie, redirect to Google
+    U->>G: Consent
+    G-->>FE: GET /login/oauth2/code/google?code=… (proxied)
+    FE->>API: forward with origin secret
     API->>G: Exchange code, read ID token
     API->>API: Find or create user by (google, sub)
-    API-->>FE: Set refresh cookie, redirect to /auth/callback
-    FE->>API: POST /api/v1/auth/refresh (cookie)
+    API-->>U: Set refresh cookie, redirect to /auth/callback
+    FE->>API: POST /api/v1/auth/refresh (cookie, proxied)
     API-->>FE: Access token + user
     alt user has no handle yet
         FE-->>U: Choose a handle
@@ -370,7 +383,7 @@ CREATE TABLE users (
   display_name   VARCHAR(50)  NOT NULL,
   bio            VARCHAR(300),
   avatar_key     VARCHAR(200),
-  time_zone      VARCHAR(50)  NOT NULL DEFAULT 'Europe/Paris',
+  time_zone      VARCHAR(50)  NOT NULL DEFAULT 'UTC',          -- IANA zone from the browser at sign-up
   created_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
   updated_at     TIMESTAMPTZ  NOT NULL DEFAULT now(),
   CONSTRAINT chk_handle_format CHECK (handle ~ '^[a-z0-9_]{3,20}$')
@@ -399,8 +412,8 @@ CREATE INDEX idx_refresh_tokens_family ON refresh_tokens(family_id);
 
 CREATE TABLE hashtags (
   id    BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  name  VARCHAR(30) NOT NULL UNIQUE,                 -- lowercase, without '#'
-  CONSTRAINT chk_hashtag_format CHECK (name ~ '^[a-z0-9_]{1,30}$')
+  name  VARCHAR(30) NOT NULL UNIQUE,                 -- NFKC-normalized, lowercase, without '#'
+  CONSTRAINT chk_hashtag_format CHECK (name ~ '^[[:alnum:]_]{1,30}$')
 );
 
 CREATE TABLE user_hashtags (
@@ -493,22 +506,24 @@ CREATE INDEX idx_comments_project ON comments(project_id, created_at);
 - `chk_completed_at` keeps a project's status and completion time consistent.
 - Durations are whole **minutes**; conversion to hours happens only in the UI.
 - Account deletion relies on `ON DELETE CASCADE` from `users`; the profile image is deleted from storage in the same service call.
+- Hashtags are normalized in the service before saving (Unicode NFKC, then lowercase, `#` removed), so `#Ｊａｖａ` and `#java` are the same tag and Japanese tags such as `#勉強` work. The database is created with UTF-8 encoding.
+- `time_zone` is validated against the Java `ZoneId` list; `UTC` is only a fallback.
 
 ---
 
 ## 7. REST API Design
 
-Base URL `https://api.zunzuntodo.app/api/v1` · JSON · `Authorization: Bearer <access token>` unless stated · errors as RFC 7807 `application/problem+json` · list endpoints paginate with `?page=&size=` (feed uses a cursor).
+Base URL `https://zunzuntodo.vercel.app/api/v1` (same origin as the web app, proxied to Cloud Run) · JSON · `Authorization: Bearer <access token>` unless stated · errors as RFC 7807 `application/problem+json` · list endpoints paginate with `?page=&size=` (feed uses a cursor).
 
 ### 7.1 Authentication
 
 | Method | Path | Description |
 |---|---|---|
-| POST | `/auth/register` | Create a password account; returns access token and sets refresh cookie |
+| POST | `/auth/register` | Create a password account (the browser's time zone is sent with it); returns access token and sets refresh cookie |
 | POST | `/auth/login` | Password sign-in; returns access token and sets refresh cookie |
 | POST | `/auth/refresh` | Rotates the refresh cookie; returns a new access token and the current user (cookie auth, `Origin` checked) |
 | POST | `/auth/logout` | Revokes the refresh token family and clears the cookie |
-| GET | `/oauth2/authorization/google` | Starts Google sign-in (outside `/api/v1`, handled by Spring Security) |
+| GET | `/oauth2/authorization/google` | Starts Google sign-in (outside `/api/v1`, handled by Spring Security, proxied like the API) |
 
 ### 7.2 Users, Profiles, and Hashtags
 
@@ -601,6 +616,7 @@ Reactions and comments are accepted only for projects that are `PUBLIC` and `COM
 2. **Effort is visible.** Numbers are large; charts and completion rates are always one tap away.
 3. **Encouragement only.** No rankings, no dislikes, no follower leaderboards.
 4. **Privacy is explicit.** Every project shows 🌐 Public or 🔒 Private; records are never shared.
+5. **Waiting is explained.** If the API is starting after an idle period, the user sees "Waking up the server — this can take a few seconds" instead of a frozen screen.
 
 ### 8.2 Navigation
 
@@ -671,10 +687,11 @@ Encouraging and never scolding. Celebrate effort and small steps: "One more step
 
 ### 9.1 Version 1.0
 
-Everything in §2 marked **M**: email/password and Google sign-in, profiles with images and hashtags, projects and tasks, calendar-based progress records, progress charts, follow, feed, reactions, comments, About page, deployed on Vercel and AWS (EU).
+Everything in §2 marked **M**: email/password and Google sign-in, profiles with images and hashtags, projects and tasks, calendar-based progress records, progress charts, follow, feed, reactions, comments, About page, deployed on Vercel, Google Cloud Run, Neon, and Cloudflare R2 (data in the EU).
 
 ### 9.2 Future Plan
 
+- **Users in Japan** — a Japanese user interface and lower latency for Asia. The app already works from Japan (pages are served from a nearby edge; API calls go to Europe). Serving Japanese users well later means adding UI translations and moving or adding the API and database closer to Asia. Neon cannot move an existing project to another region, so that step includes a data migration. Personal data transfers between the EU and Japan are covered by their mutual adequacy decisions.
 - **Mobile app** — a native Android client (Kotlin) using the same `/api/v1` API.
 - **Blocking users** — on hold for v1.0.
 
@@ -684,11 +701,14 @@ Everything in §2 marked **M**: email/password and Google sign-in, profiles with
 
 | Risk | Mitigation |
 |---|---|
-| Two-week schedule slips | Daily vertical slices; a fixed cut list in the implementation plan; the core loop (calendar + charts) is finished first |
+| Scope grows faster than progress | Work is split into milestones of small vertical-slice tasks; a fixed cut list in the implementation plan; the core loop (calendar + charts) is finished first |
 | No password reset or email verification in v1.0 (they require transactional email) | Google sign-in is the recommended option on the sign-in page; accounts are never auto-linked by email (§5.5) |
-| Cookie-based refresh fails across domains | Frontend and API share `zunzuntodo.app`; previews on `*.vercel.app` are documented as not supporting persistent sign-in |
+| Cookie-based refresh fails across domains | The API is served from the same origin as the pages through the Vercel proxy (§5.5) |
+| Cold starts make the first visit slow | Startup CPU boost; "waking up" message; About and sign-in pages are static and load instantly |
+| Free tiers change or are exceeded | Usage is far below the limits; Cloud Run capped at one instance; budget alert; every service is replaceable (container, PostgreSQL, S3 API) |
+| Vercel Hobby is for non-commercial use only | Acceptable for a portfolio; moving to a paid plan is required before any monetization |
+| The Cloud Run URL is public | Requests without the origin secret are rejected (§5.5, decision 11) |
 | Inappropriate comments | Owners can delete comments on their achievements |
-| AWS costs | Smallest instance sizes, single AZ, budget alert created first, environment can be stopped when idle |
 | Spring Boot 4.1 open-source support ends on 31 July 2027 | Take patch releases as they ship; move to 4.2 (due 30 Nov 2026) after the v1.0 release |
 | Spring Boot 4 is newer, and many online examples still target 3.x (starter names, Jackson 2) | Follow the Spring Boot 4 reference docs and the conventions in `CLAUDE.md` |
 
@@ -716,9 +736,13 @@ Everything in §2 marked **M**: email/password and Google sign-in, profiles with
 7. RFC 2119: Key words for use in RFCs — https://datatracker.ietf.org/doc/html/rfc2119
 8. OWASP Top 10 — https://owasp.org/Top10/
 9. WCAG 2.1 — https://www.w3.org/TR/WCAG21/
+10. Cloud Run documentation — https://cloud.google.com/run/docs
+11. Neon documentation — https://neon.com/docs
+12. Cloudflare R2 data location — https://developers.cloudflare.com/r2/reference/data-location/
+13. Vercel rewrites to external origins — https://vercel.com/docs/routing/rewrites
 
 ---
 
 <div align="center">
-<sub>ZunZun ToDo SDS v1.0 · Last updated 2026-10-09 · Maintained in <code>docs/design-specification.md</code></sub>
+<sub>ZunZun ToDo SDS v1.1 · Last updated 2026-12-30 · Maintained in <code>docs/design-specification.md</code></sub>
 </div>
