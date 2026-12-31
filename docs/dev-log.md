@@ -35,6 +35,10 @@ Keep entries technical — no personal information, account IDs, or secrets.
     port is the usual 5432.
   - `next/font` occasionally times out fetching M PLUS Rounded 1c subsets in `next dev`; production
     builds fetch it without trouble.
+  - Both workflows failed on their first run and needed a clean-checkout fix: Git on Windows recorded
+    `backend/mvnw` as mode 100644, so the Linux runner refused to run it (`git update-index --chmod=+x`),
+    and `npm run typecheck` now runs `next typegen` first because `LayoutProps` is generated into
+    `.next/types`, which does not exist before a build.
 - **Next:** T2 — password authentication (backend): `GlobalExceptionHandler` (RFC 7807) and domain
   exceptions, `POST /auth/register` and `/auth/login`, JWT access tokens, rotating refresh tokens,
   `GET /users/me`, Bucket4j rate limiting, and the integration tests listed in the plan.
