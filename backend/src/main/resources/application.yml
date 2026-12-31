@@ -1,0 +1,62 @@
+spring:
+  application:
+    name: zunzuntodo
+  # No profile on the command line means local development.
+  # Cloud Run sets SPRING_PROFILES_ACTIVE=prod (docs/deploy-plan.md).
+  profiles:
+    default: local
+  datasource:
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Flyway owns the schema; Hibernate never changes it.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  jackson:
+    default-property-inclusion: non_null
+
+server:
+  port: 8080
+  error:
+    whitelabel:
+      enabled: false
+
+# Actuator lives under the API path so it passes through the same Next.js
+# proxy as the API: health is /api/actuator/health (T1, NFR-14).
+management:
+  endpoints:
+    web:
+      base-path: /api/actuator
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /api/swagger-ui.html
+  api-docs:
+    path: /api/v3/api-docs
+
+zunzuntodo:
+  # Shared secret added by the Vercel proxy; requests without it are rejected
+  # (SDS 5.5, decision 11).
+  origin-secret: ${ORIGIN_SECRET}
+  # Public URL of the app, used for OAuth redirect URIs and Origin checks.
+  public-url: ${APP_PUBLIC_URL:http://localhost:3000}
+
+logging:
+  level:
+    com.zunzuntodo: INFO

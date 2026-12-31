@@ -1,0 +1,27 @@
+@import "tailwindcss";
+
+/*
+ * ZunZun ToDo is built on goldenrod (yamabuki) and white: bright, warm, and
+ * welcoming. Use only these tokens — never hard-code another color.
+ */
+@theme {
+  --color-yamabuki-50:  #FFFBEB;  /* faint backgrounds, hover fills */
+  --color-yamabuki-100: #FEF3C7;  /* soft accent surfaces */
+  --color-yamabuki-200: #FDE68A;  /* borders, gentle emphasis */
+  --color-yamabuki-300: #FCD34D;  /* secondary fills, chart hover */
+  --color-yamabuki-400: #FBBF24;  /* light goldenrod */
+  --color-yamabuki-500: #F5B301;  /* ★ brand: primary actions, today, progress */
+  --color-yamabuki-600: #D99A00;  /* hover */
+  --color-yamabuki-700: #B37D00;  /* pressed, strong text on light fills */
+  --color-cream: #FFFDF7;         /* page background — warmer than white */
+  --color-ink:   #3D3528;         /* body text — warm dark brown, not black */
+  --color-muted: #8B8073;         /* secondary text */
+  --color-line:  #EDE6D8;         /* borders and dividers */
+
+  --font-sans: var(--font-rounded), ui-rounded, system-ui, sans-serif;
+}
+
+body {
+  background-color: var(--color-cream);
+  color: var(--color-ink);
+}

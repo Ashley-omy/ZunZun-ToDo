@@ -1,0 +1,49 @@
+name: Backend CI
+
+# Deliberately not scoped by path. This job is a required status check on main,
+# and a required check that never runs leaves a pull request waiting forever —
+# a docs-only change would be unmergeable. Actions minutes are free on a public
+# repository, so running it every time is the cheaper trade.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: backend
+
+jobs:
+  verify:
+    name: ./mvnw verify
+    # Docker is available on the GitHub runner, which is what Testcontainers needs.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: maven
+
+      - name: Build, test, and run integration tests
+        run: ./mvnw -B --no-transfer-progress verify
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v5
+        with:
+          name: backend-test-reports
+          path: |
+            backend/target/surefire-reports/
+            backend/target/failsafe-reports/
+          retention-days: 7
