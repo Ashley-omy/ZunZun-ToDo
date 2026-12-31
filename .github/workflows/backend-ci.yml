@@ -1,15 +1,13 @@
 name: Backend CI
 
+# Deliberately not scoped by path. This job is a required status check on main,
+# and a required check that never runs leaves a pull request waiting forever —
+# a docs-only change would be unmergeable. Actions minutes are free on a public
+# repository, so running it every time is the cheaper trade.
 on:
   pull_request:
-    paths:
-      - 'backend/**'
-      - '.github/workflows/backend-ci.yml'
   push:
     branches: [main]
-    paths:
-      - 'backend/**'
-      - '.github/workflows/backend-ci.yml'
 
 permissions:
   contents: read

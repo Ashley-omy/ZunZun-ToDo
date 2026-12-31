@@ -1,15 +1,10 @@
 name: Frontend CI
 
+# Deliberately not scoped by path — see the note in backend-ci.yml.
 on:
   pull_request:
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/frontend-ci.yml'
   push:
     branches: [main]
-    paths:
-      - 'frontend/**'
-      - '.github/workflows/frontend-ci.yml'
 
 permissions:
   contents: read
