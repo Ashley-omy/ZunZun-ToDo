@@ -1,0 +1,15 @@
+# Local development against the PostgreSQL container in docker-compose.yml.
+# Values can be overridden through .env (see .env.example).
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5433/zunzuntodo}
+    username: ${DB_USERNAME:zunzuntodo}
+    password: ${DB_PASSWORD:zunzuntodo}
+
+zunzuntodo:
+  origin-secret: ${ORIGIN_SECRET:local-development-origin-secret}
+
+logging:
+  level:
+    com.zunzuntodo: DEBUG
+    org.flywaydb: INFO

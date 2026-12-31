@@ -1,0 +1,29 @@
+# Local development database for ZunZun ToDo.
+# Production uses Neon (Frankfurt); see docs/deploy-plan.md.
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: zunzuntodo-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: zunzuntodo
+      POSTGRES_USER: zunzuntodo
+      POSTGRES_PASSWORD: zunzuntodo
+      # Hashtags and project titles may be written in any script, so the
+      # database is created with UTF-8 (SDS 6.3).
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+    ports:
+      # Published on 5433 so the container never fights a PostgreSQL already
+      # installed on the developer's machine, which usually owns 5432.
+      # Inside the container (and in production) the port is the usual 5432.
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zunzuntodo -d zunzuntodo"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  postgres-data:
